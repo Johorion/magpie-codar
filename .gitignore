@@ -1,0 +1,31 @@
+node_modules/
+*.tgz
+.DS_Store
+*.log
+.env
+.env.*
+.claude/
+
+# The Go proxy's builds are made by scripts/build-native.mjs on the machine
+# that publishes (native/cmd/codar-proxy holds the source). They are not part
+# of the repository: five platforms is ~40 MB of binaries no one can review.
+native/bin/
+# `go build ./...` inside the source directory leaves a binary with the
+# package's own name, which a commit of native/ would otherwise sweep in.
+native/cmd/codar-proxy/codar-proxy
+native/cmd/codar-proxy/codar-proxy.exe
+# ...and the module-root name a bare `go build ./...` writes
+native/codar-proxy
+native/codar-proxy.exe
+
+# The platform packages a release stages here before publishing them: each is
+# one platform's build (native/bin), packed on its own.
+native/packages/
+native/bin-*/
+# a catalog.mjs write killed between the temp file and the rename (2026-12-13)
+lib/*.tmp
+
+# a shell command that did not expand ~ left an npm cache here, and a
+# git add -A committed it (2026-11-29): the directory is never part of this
+# project, whatever a mistyped command puts there
+/~

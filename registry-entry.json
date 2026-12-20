@@ -1,0 +1,11 @@
+{
+  "package": "magpie-codar",
+  "name": "科搭 Codar",
+  "providers": [
+    "codar"
+  ],
+  "summary": {
+    "en": "Codar provider with 23 models, check-in, point-balance progress bars, and a local bridge through the official codar.exe runtime.",
+    "zh": "科搭 Codar 供应商插件：23 个模型、每日签到、点数余额进度条，聊天经官方 codar.exe serve 本地运行时桥接。"
+  }
+}

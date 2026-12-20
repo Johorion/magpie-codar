@@ -1,0 +1,402 @@
+name: test
+
+on:
+  push:
+    branches: [main, master]
+    # A tag is what the release publishes; before this, pushing one ran
+    # nothing at all, so the commit a release names was never the commit CI
+    # had seen (2026-11-29 review).
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        # 20 is the engine floor in package.json and the oldest line worth
+        # keeping; 24 is current. magpie runs plugins on Bun, so that is
+        # tested too — it is the runtime the tests are least able to stand in
+        # for.
+        node: ["20", "22", "24"]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # tags, because the suite checks that every dated CHANGELOG heading
+          # names one: a depth-1 clone has none, and the check would skip
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test
+        timeout-minutes: 12
+        env:
+          CODAR_OFFLINE: "1"
+
+  bun:
+    # A `bun (macos-latest)` job can be cancelled with **zero steps** and an
+    # empty log: the check-run annotations say "The job was not acquired by
+    # Runner of type hosted even after multiple attempts", beside GitHub's
+    # notice about macOS arm64 capacity. That is GitHub giving up on the
+    # runner, not this file running out of time — measured as an A/B on the
+    # same workflow (2026-12-18): with a 15-minute budget the job was
+    # cancelled 15m02s and 15m01s after being queued (run 50034871748,
+    # attempts 1 and 2), and with this 45-minute budget the same thing
+    # happened at 15m01s (run 50263533166, attempt 1), while its rerun was
+    # queued, got a runner and finished in 2m14s. So no budget here prevents
+    # that cancellation; `gh run rerun --failed` is the answer, and the
+    # budget's job is to bound the work once a runner exists.
+    #
+    # It stays above every step's budget on purpose: the step is the number
+    # that should speak, because a step that times out *fails* and keeps its
+    # log, where a cancelled job has nothing to read.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # the CHANGELOG's tag check needs the tags
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          # The Bun magpie itself downloads and runs plugins on
+          # (~/.cache/magpie/bun/<version>, measured 2026-12-01: 1.4.5). It is
+          # pinned rather than floating so a Bun release cannot turn a green
+          # branch red an hour later, but it is a version someone actually
+          # runs: this job tested 1.4.4 while magpie had moved to 1.4.5, which
+          # is the same drift that let the Node 20 job fail unnoticed.
+          bun-version: "1.4.5"
+      # the tarball-gate tests run here too, and the gate packs with npm and
+      # runs the packed suite with node (scripts/tarball.mjs), so the Bun job
+      # needs a Node and an npm it can find rather than whatever the image
+      # happens to have
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      # The step's own budget, several times what the suite takes (a normal
+      # run is 64 s: "Ran 618 tests across 6 files [64.46s]", 2026-12-11), so
+      # a suite that runs and hangs fails with a log rather than being
+      # cancelled without one — a step timeout fails the job, and a failed job
+      # keeps its log, while a cancelled one has none (`BlobNotFound` from
+      # the logs API). This is the budget that says something about the work;
+      # the job's own budget above only has to outlast its steps'.
+      #
+      # A cancelled macOS job was read once as "a child keeping the process
+      # open at exit", from the shape of the timing alone. The annotations
+      # said otherwise, twice (2026-12-10 and 2026-12-17): the job never got
+      # a runner, so it never ran a step at all.
+      - run: bun test
+        timeout-minutes: 8
+        env:
+          CODAR_OFFLINE: "1"
+
+  # On a tag only: the five builds this run made, as digests, in one file a
+  # release can be compared against. The binaries that ship are built on the
+  # releasing machine, so this is not the same bytes — it is the same SOURCE
+  # under the same pinned toolchains, and a release whose `native/bin` digests
+  # differ from these is a release built from something else
+  # (2026-11-29 review).
+  release-digest:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      # pinned like every other job, so the digests are not whatever node the
+      # image carries this month
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: native-bin
+          path: native/bin
+      - name: sums
+        run: |
+          set -e
+          # the same script the releasing machine runs before it publishes, so
+          # the two outputs are comparable line for line.
+          # Written with a redirection, not `| tee`: `set -e` does not apply to
+          # the left side of a pipeline, so a failing gate exited the step 0 and
+          # uploaded an empty SHA256SUMS, which `if-no-files-found: error`
+          # accepts because a 0-byte file is a file (2026-12-13 review).
+          node scripts/release-digest.mjs > SHA256SUMS
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-digest
+          path: SHA256SUMS
+          if-no-files-found: error
+
+  # the suite must pass from the published artifact, not only from a checkout:
+  # `files` is what decides what ships, and a test that references a file
+  # outside it passes here and fails for every user. 0.1.2 was exactly that.
+  # It also gets the native job's builds, so the gate stages the five platform
+  # packages from them and installs the packed main package against them; with
+  # a bare checkout it would check none and still pass.
+  tarball:
+    needs: native
+    runs-on: ubuntu-latest
+    # the budgets of its steps sum to 30; the job's is larger, so the step's
+    # own limit is always the one that speaks
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          # The Bun magpie itself downloads and runs plugins on
+          # (~/.cache/magpie/bun/<version>, measured 2026-12-01: 1.4.5). It is
+          # pinned rather than floating so a Bun release cannot turn a green
+          # branch red an hour later, but it is a version someone actually
+          # runs: this job tested 1.4.4 while magpie had moved to 1.4.5, which
+          # is the same drift that let the Node 20 job fail unnoticed.
+          bun-version: "1.4.5"
+      # --buildinfo reads each build's own Go record with `go version -m`. The
+      # job used to rely on whatever Go the runner image carried; the native
+      # job pins its own, and this one asked the image (2026-11-27 review).
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.24.3"
+          cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: native-bin
+          path: native/bin
+      # upload/download-artifact carries bytes, not modes: the builds come
+      # back read-only, and the gate rightly refuses a package whose proxy
+      # cannot be run. A local build leaves them executable; restore that.
+      - run: chmod +x native/bin/*
+        timeout-minutes: 2
+      # -check reads a file's shape and mtime; --buildinfo reads its own build
+      # record (this repo's proxy, the platform, the toolchain, the sidecar's
+      # DefaultGODEBUG) and the manifest's sha256 for the bytes. This is the
+      # only step that reads the artifact after it crossed jobs, so it runs
+      # both: a linux build copied under five names passed --buildinfo alone
+      # (2026-11-27 review).
+      - run: node scripts/build-native.mjs --check --strict
+        timeout-minutes: 3
+      - run: node scripts/build-native.mjs --buildinfo
+        timeout-minutes: 3
+      # The pins are part of the gate, not only of the Windows install path:
+      # a range or a missing platform package is refused here rather than at
+      # prepublishOnly, so a green CI means the metadata can ship.
+      - run: node scripts/native-packages.mjs --stage
+        timeout-minutes: 5
+      - run: node scripts/native-packages.mjs --check
+        timeout-minutes: 5
+      - run: node scripts/tarball.mjs --require-bun
+        timeout-minutes: 12
+        env:
+          # the packed suite runs inside too; keep it offline like the checkout runs
+          CODAR_OFFLINE: "1"
+
+  # the plugin reads a file under the user's home directory on every platform
+  # (the read-from-this-machine sign-in), and ~ is where the bugs live
+  windows:
+    # the installed-proxy check below needs the win32 build the native job
+    # makes; nothing else in this job depends on it
+    needs: native
+    runs-on: windows-latest
+    # the budgets of its steps sum to 37; the job must outlast their sum,
+    # or the job budget cancels before the step's own limit can speak
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # the CHANGELOG's tag check needs the tags
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - run: node --test
+        timeout-minutes: 12
+        env:
+          CODAR_OFFLINE: "1"
+      # The suite skips every test that starts a proxy on Windows (there is no
+      # native/bin here), so the win32 half of the start path — the tcp ready,
+      # its `127.0.0.1:<port>` check, the pid comparison against the child —
+      # would never run anywhere. This drives it with a fixture proxy that
+      # binds the way the Windows Go build does.
+      - run: node scripts/check-proxy-start.mjs
+        timeout-minutes: 5
+      # The suite's packed-install test is skipped on Windows (npm is a .cmd
+      # shim and that check's own local registry cannot be reached through it),
+      # so npm's tarball install of the two packages — optionalDependencies,
+      # the tarball's file list, binaryPath inside node_modules — was checked
+      # nowhere on this platform. The builds come from the native job's own
+      # artifact, kept out of native/bin so the gate below still skips its
+      # registry-based install check.
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: native-bin
+          path: native/bin-win
+      - run: node scripts/check-packed-install.mjs
+        timeout-minutes: 8
+        env:
+          CODAR_NATIVE_OUT: native/bin-win
+      # npm and tar are .cmd shims here, and the tarball carries CRLF paths:
+      # this job runs the gate's Windows branches. It has no builds to stage,
+      # so the install check is a skip here (the gate says so); the packed
+      # suite is what this job checks.
+      - run: node scripts/tarball.mjs
+        timeout-minutes: 12
+        env:
+          # the packed suite runs inside too; keep it offline like the checkout runs
+          CODAR_OFFLINE: "1"
+
+  # The suite here proves the source; the checks below prove the darwin build
+  # this runner can actually execute. Which arch that is depends on the
+  # runner image (macos-latest is arm64 on the public images and x64 on some
+  # private ones), and both are covered: the platform package for this machine
+  # is the one installed and started (2026-11-29 review).
+  macos:
+    needs: native
+    runs-on: macos-latest
+    # The same queue as the Bun job's macOS leg, and the same honest reading
+    # of it (see that job): GitHub gives up on an unacquired hosted macOS
+    # arm64 runner about 15 minutes after the job is queued, whatever this
+    # number says. The budget bounds the work and stays above the steps'.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # the CHANGELOG's tag check needs the tags
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.24.3"
+          cache: false
+      - run: node --test
+        timeout-minutes: 12
+        env:
+          CODAR_OFFLINE: "1"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: native-bin
+          path: native/bin
+      - run: chmod +x native/bin/*
+        timeout-minutes: 2
+      - run: node scripts/build-native.mjs --check --strict
+        timeout-minutes: 3
+      - run: node scripts/build-native.mjs --buildinfo
+        timeout-minutes: 3
+      - run: node scripts/native-packages.mjs --stage
+        timeout-minutes: 5
+      - run: node scripts/native-packages.mjs --check
+        timeout-minutes: 5
+      - run: node scripts/check-packed-install.mjs
+        timeout-minutes: 8
+
+
+  # the plugin's own requests can go out through a small Go proxy that rebuilds
+  # the Codar desktop sidecar's transport (native/cmd/codar-proxy). Its tests
+  # pin what leaves the proxy — the sidecar's headers, its proxy decision, its
+  # last-address dialer — and the build pins each platform's Go toolchain,
+  # because a module's go directive decides which GODEBUG defaults the binary
+  # carries, and those decide the TLS ClientHello.
+  native:
+    runs-on: ubuntu-latest
+    # five toolchain downloads plus five builds can outrun 15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.24.3"
+          cache: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+      # gofmt is a separate question from vet and test: a file whose imports
+      # were pasted out of order compiles, vets and passes, and shows up as
+      # diff noise in every later change to it. `gofmt -l` exits 0 whatever it
+      # lists, so the check is for an empty list (2026-12-10; main_test.go's
+      # imports had been out of order since the test was written).
+      - run: |
+          cd native
+          # Captured, not substituted: `gofmt` exits 2 with an empty stdout
+          # when it cannot parse a file (a tools.go behind `//go:build ignore`
+          # never reaches vet or test), and `test -z "$(…)"` read that as "no
+          # files listed" (2026-12-13 review).
+          out=$(gofmt -l .) || exit 1
+          if [ -n "$out" ]; then echo "not gofmt:"; echo "$out"; exit 1; fi
+          go vet ./...
+          go test ./...
+        timeout-minutes: 8
+      # the Windows artifact must come from Go 1.26.7 under a go 1.24 module,
+      # as the desktop's Windows sidecar does (its DefaultGODEBUG is the go
+      # 1.24 set); the script refuses a build whose defaults are not the
+      # platform sidecar's
+      - run: node scripts/build-native.mjs --all
+        timeout-minutes: 12
+      - run: node scripts/build-native.mjs --check --strict
+        timeout-minutes: 3
+      # each file's own build record, read where the build is made rather than
+      # two jobs later; the tarball job reads it again for the artifact it
+      # downloads
+      - run: node scripts/build-native.mjs --buildinfo
+        timeout-minutes: 3
+      # the tarball job packs these, so its gate checks a package that carries
+      # the builds this job just verified
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: native-bin
+          path: native/bin/
+          if-no-files-found: error
+
+  # A job that is cancelled is not a job that passed, and GitHub lets a run go
+  # green with one cancelled — run 46588909791 did exactly that: test (20)
+  # cancelled, the other nine green, conclusion cancelled but no failure for
+  # anything downstream to read. main also carries no required-status checks,
+  # so nothing else closes that door (2026-12-02 review). This job is the one
+  # check a branch rule can require: it turns every job's cancelled outcome
+  # into a failure.
+  conclusion:
+    if: always()
+    needs: [test, bun, release-digest, tarball, windows, macos, native]
+    runs-on: ubuntu-latest
+    # a few seconds of node; the budget is here so that no job in this file
+    # is the one without one
+    timeout-minutes: 5
+    steps:
+      - name: every job that was asked to run must have succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node -e '
+            const raw = process.env.RESULTS || ""
+            const jobs = JSON.parse(raw)
+            // An empty needs is not a pass: a renamed env binding or an
+            // empty needs list would otherwise exit green having read no
+            // job at all (2026-12-18 review).
+            if (!raw || typeof jobs !== "object" || Object.keys(jobs).length === 0) {
+              console.error("no needs results arrived: nothing was read, so nothing was checked")
+              process.exit(1)
+            }
+            // "skipped" is green only for a job that is meant to be skipped:
+            // release-digest runs on tags only. Any other job that reports
+            // skipped never ran, and this is the one check a branch rule can
+            // require — a new gate added to this file without an entry here,
+            // or one whose `if:` stops matching, used to be invisible
+            // (2026-12-13 review).
+            const maySkip = new Set(["release-digest"])
+            const bad = Object.entries(jobs).filter(([n, j]) => j.result !== "success" && !(j.result === "skipped" && maySkip.has(n)))
+            for (const [name, j] of Object.entries(jobs)) console.log(`${name}: ${j.result}`)
+            if (bad.length) {
+              console.error(`not green: ${bad.map(([n, j]) => `${n} ${j.result}`).join(", ")}`)
+              process.exit(1)
+            }
+          '
+        timeout-minutes: 2
