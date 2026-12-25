@@ -790,7 +790,7 @@ test("a link from one document to another lands on a real heading", READING, (t)
       // repository, so their fragment is checked against the local copy; a
       // link to another host's page is not this tree's anchor to check.
       if (/^[a-z][a-z0-9+.-]*:/i.test(file) || file.startsWith("//")) {
-        const own = /^https:\/\/github\.com\/MisonL\/magpie-plugin-codar\/blob\/[^/]+\/(.+)$/.exec(file)
+        const own = /^https:\/\/github\.com\/Johorion\/magpie-codar\/blob\/[^/]+\/(.+)$/.exec(file)
         if (!own) continue
         file = own[1]
       }

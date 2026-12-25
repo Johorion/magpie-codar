@@ -1245,18 +1245,18 @@ Initial release.
 - A test suite (187 tests) on Node 18–24 and Bun across Linux, macOS and
   Windows, including a formatting test that pins `.editorconfig`.
 
-[Unreleased]: https://github.com/MisonL/magpie-plugin-codar/compare/v0.3.4...HEAD
-[0.3.5]: https://github.com/MisonL/magpie-plugin-codar/compare/v0.3.4...HEAD
-[0.3.4]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.3.4
-[0.3.3]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.3.3
-[0.3.2]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.3.2
-[0.3.1]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.3.1
-[0.3.0]: https://github.com/MisonL/magpie-plugin-codar/compare/v0.2.4...v0.3.0
-[0.2.4]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.2.4
-[0.2.3]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.2.3
-[0.2.2]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.2.2
-[0.2.1]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.2.1
-[0.2.0]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.2.0
-[0.1.2]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.1.2
-[0.1.1]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.1.1
-[0.1.0]: https://github.com/MisonL/magpie-plugin-codar/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Johorion/magpie-codar/compare/v0.3.4...HEAD
+[0.3.5]: https://github.com/Johorion/magpie-codar/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/Johorion/magpie-codar/releases/tag/v0.3.4
+[0.3.3]: https://github.com/Johorion/magpie-codar/releases/tag/v0.3.3
+[0.3.2]: https://github.com/Johorion/magpie-codar/releases/tag/v0.3.2
+[0.3.1]: https://github.com/Johorion/magpie-codar/releases/tag/v0.3.1
+[0.3.0]: https://github.com/Johorion/magpie-codar/compare/v0.2.4...v0.3.0
+[0.2.4]: https://github.com/Johorion/magpie-codar/releases/tag/v0.2.4
+[0.2.3]: https://github.com/Johorion/magpie-codar/releases/tag/v0.2.3
+[0.2.2]: https://github.com/Johorion/magpie-codar/releases/tag/v0.2.2
+[0.2.1]: https://github.com/Johorion/magpie-codar/releases/tag/v0.2.1
+[0.2.0]: https://github.com/Johorion/magpie-codar/releases/tag/v0.2.0
+[0.1.2]: https://github.com/Johorion/magpie-codar/releases/tag/v0.1.2
+[0.1.1]: https://github.com/Johorion/magpie-codar/releases/tag/v0.1.1
+[0.1.0]: https://github.com/Johorion/magpie-codar/releases/tag/v0.1.0

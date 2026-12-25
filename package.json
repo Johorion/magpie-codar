@@ -2,7 +2,7 @@
   "name": "magpie-codar",
   "version": "0.3.7",
   "description": "科搭 Codar 的 magpie / OpenCode 供应商插件：23 个模型、每日签到、点数余额进度条；聊天经官方 codar.exe serve 本地运行时桥接。",
-  "author": "MisonL",
+  "author": "Johorion",
   "type": "module",
   "repository": {
     "type": "git",

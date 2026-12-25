@@ -1,7 +1,7 @@
 # magpie-plugin-codar
 
 [![npm](https://img.shields.io/npm/v/magpie-plugin-codar?label=npm)](https://www.npmjs.com/package/magpie-plugin-codar)
-[![test](https://github.com/MisonL/magpie-plugin-codar/actions/workflows/test.yml/badge.svg)](https://github.com/MisonL/magpie-plugin-codar/actions/workflows/test.yml)
+[![test](https://github.com/Johorion/magpie-codar/actions/workflows/test.yml/badge.svg)](https://github.com/Johorion/magpie-codar/actions/workflows/test.yml)
 [![node](https://img.shields.io/badge/node-%3E%3D20-5fa04e)](package.json)
 [![licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
@@ -32,7 +32,7 @@ claims the daily check-in, and shows the account's points on the usage card.
 
 ```bash
 magpie plugin add magpie-plugin-codar                 # from npm
-# magpie plugin add github:MisonL/magpie-plugin-codar # or from GitHub
+# magpie plugin add github:Johorion/magpie-codar # or from GitHub
 # magpie plugin add "$PWD"                            # or from a checkout
 magpie plugin login codar     # press Enter to read this machine's Codar login
 ```
@@ -130,7 +130,7 @@ app. Error messages are scrubbed of both the account and the password.
   without a binary for the platform it falls back to the ordinary fetch. The
   full story — toolchains, the ClientHello comparison, the forwarded hosts and
   headers — is in
-  [CONTRIBUTING](https://github.com/MisonL/magpie-plugin-codar/blob/main/CONTRIBUTING.md#the-native-proxy-binaries).
+  [CONTRIBUTING](https://github.com/Johorion/magpie-codar/blob/main/CONTRIBUTING.md#the-native-proxy-binaries).
 
 ## Upgrading
 
@@ -167,7 +167,7 @@ skips its one ask to `registry.npmjs.org`; the local-registry preflight
 needs no registry — npm may still ask one for the optional platform packages,
 but the install succeeds without it. A checkout without `native/bin` simply uses the ordinary fetch. `test/style.test.mjs` pins the formatting in `.editorconfig` across
 `.mjs`, `.md`, `.json`, `.yml` and `.yaml` files, and holds a few rules a bug already
-paid for — [CONTRIBUTING](https://github.com/MisonL/magpie-plugin-codar/blob/main/CONTRIBUTING.md)
+paid for — [CONTRIBUTING](https://github.com/Johorion/magpie-codar/blob/main/CONTRIBUTING.md)
 lists them, along with the gate chain, the release steps and the CI layout.
 
 `lib/catalog.mjs` is generated with the plugin's own reader, so the fallback
@@ -196,11 +196,11 @@ proxy listens on a private socket (loopback TCP on Windows), holds no
 credential of its own, and removes its ready file on the way out. The packaging
 table, the build and verification steps, and why the darwin builds are not
 signed are in
-[CONTRIBUTING](https://github.com/MisonL/magpie-plugin-codar/blob/main/CONTRIBUTING.md#the-native-proxy-binaries).
+[CONTRIBUTING](https://github.com/Johorion/magpie-codar/blob/main/CONTRIBUTING.md#the-native-proxy-binaries).
 
-Something looks wrong? [Open an issue](https://github.com/MisonL/magpie-plugin-codar/issues/new/choose) — the form asks for the two version numbers and the platform. If it could leak a credential, do not file it publicly: [SECURITY.md](https://github.com/MisonL/magpie-plugin-codar/blob/main/SECURITY.md) says where it goes (the file is not shipped in the npm package, so the link goes to the repository).
+Something looks wrong? [Open an issue](https://github.com/Johorion/magpie-codar/issues/new/choose) — the form asks for the two version numbers and the platform. If it could leak a credential, do not file it publicly: [SECURITY.md](https://github.com/Johorion/magpie-codar/blob/main/SECURITY.md) says where it goes (the file is not shipped in the npm package, so the link goes to the repository).
 
-Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); [CHANGELOG.md](CHANGELOG.md) records every release, and the release process is in [CONTRIBUTING.md](https://github.com/MisonL/magpie-plugin-codar/blob/main/CONTRIBUTING.md).
+Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); [CHANGELOG.md](CHANGELOG.md) records every release, and the release process is in [CONTRIBUTING.md](https://github.com/Johorion/magpie-codar/blob/main/CONTRIBUTING.md).
 
 ## Licence
 

@@ -266,7 +266,7 @@ what landed was the package manager's decision, and on Apple Silicon an x64
 runtime under Rosetta reports `x64` and needs the x64 build. A working tree
 without those packages falls back to `native/bin`, and an install with no
 platform package at all (an `npm install --omit=optional`, say) falls back to
-the plugin's ordinary fetch — the old fingerprint, see the README's [Notes](https://github.com/MisonL/magpie-plugin-codar/blob/main/README.md#notes).
+the plugin's ordinary fetch — the old fingerprint, see the README's [Notes](https://github.com/Johorion/magpie-codar/blob/main/README.md#notes).
 
 Nothing runs at install time: there is no postinstall script. That is deliberate
 — Bun blocks postinstall scripts of packages it does not trust (measured on Bun
