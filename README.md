@@ -15,10 +15,30 @@ claims the daily check-in, and shows the account's points on the usage card.
   embedded in `lib/catalog.mjs` and refreshed from `GET /v1/codar/models` when
   signed in. Chat goes to `https://api.claw.speedai.com/v1` — OpenAI-compatible
   for most models, Anthropic Messages for the Claude ones.
-- **Sign-in.** Three ways: read this machine's Codar login, draw the vendor's
-  QR code or walk the phone-plus-SMS flow on a page the plugin serves, or sign
-  in with the account's own name and password. The token is kept with the
-  expiry the vendor states, and magpie renews it before it runs out.
+- **Official transport first.** When the Codar desktop app is running, the
+  plugin reads its daemon's loopback URL and per-run token from the Electron
+  renderer's `--codar-api-base` / `--codar-api-token` arguments and sends every
+  vendor request through the same `/api/desktop/cloud-auth-request` bridge the
+  official `electron/cloud-network.cjs` uses; chat goes to the same daemon's
+  `/api/chat` and `/api/chat/events` with the renderer's `codar_api_token`
+  query parameter, as the official renderer does. A token rotated by a desktop
+  restart is re-read once instead of surfacing as a sign-out. With no desktop
+  daemon running it falls back to `codar.exe serve` and the native Go proxy /
+  guarded fetch.
+- **Sign-in.** Two entries in magpie: the token entry (read this machine's
+  Codar login or paste one) and `科搭网页回调登录`, the official Codar web
+  login page through a local callback (Trae-style: the plugin proxies the page
+  on loopback and receives the page's `code` at `/authorize`, then exchanges
+  `code + verifier` for the token). The old self-drawn QR/SMS page and password
+  dialog remain behind `CODAR_LEGACY_LOGIN=1` for rollback. The token is kept
+  with the expiry the vendor states, and magpie renews it before it runs out.
+- **Docker sign-in.** The browser sign-in page can be used from a container or
+  behind a tunnel: `CODAR_SIGNIN_BIND` (default `127.0.0.1`),
+  `CODAR_SIGNIN_PORT` (default random) and `CODAR_SIGNIN_PUBLIC_URL` (for
+  example `http://192.168.5.14:4399`) make it listen on a fixed port and
+  return the URL the browser can open. With only `CODAR_SIGNIN_BIND=0.0.0.0`
+  the printed `127.0.0.1:<port>` URL works through an SSH tunnel whose local
+  port matches.
 - **Check-in.** `POST /v1/daily-sign`, once per rolling 24 hours. The answer
   says what was claimed (with the points it added) or that the day was already
   claimed, and carries `until` so magpie re-asks exactly when the next window
@@ -54,18 +74,28 @@ Codar keeps its JWT in `provider.speedai.token` in its own config file:
 
 The “科搭令牌（留空读本机）” field reads that file for you when left empty —
 read-only, never written — and checks the token names an account and has not
-expired before saving it; a pasted token gets the same checks. The other two
-methods are described on the sign-in page magpie opens: 扫码登录 (the plugin
-draws the code and polls its status), and 手机号登录 (phone number, the
-vendor's Aliyun captcha, SMS code). To copy the token out of the file yourself:
-a config Codar wrote on Windows carries a UTF-8 BOM, so open it as `utf-8-sig`.
+expired before saving it; a pasted token gets the same checks. To copy the
+token out of the file yourself: a config Codar wrote on Windows carries a
+UTF-8 BOM, so open it as `utf-8-sig`.
 
-The vendor refuses an SMS code without a solved captcha, which is why that tab
-is a page rather than a prompt. A sign-in is kept with the token's own expiry;
-when it runs out the card asks for a sign-in instead of calling the API — open
-Codar once to refresh the token there, then sign in again.
+「科搭网页回调登录」 opens the official Codar web login page through a
+loopback proxy (`/login?app=<sha256(verifier)>&state=<random>&auth_callback_url=...`).
+Sign in with the vendor's own QR, phone, account/password or school tabs; the
+page's `codar://login?code=...` jump is rewritten to
+`/authorize?state=...&code=...`, and the plugin exchanges `code + verifier` at
+`POST /v1/app-login/token`. The login URL names the loopback callback so
+magpie's pasted-callback flow can finish a sign-in from another machine;
+`CODAR_SIGNIN_BIND`, `CODAR_SIGNIN_PORT` and `CODAR_SIGNIN_PUBLIC_URL` serve it
+from Docker or a reverse proxy.
 
-### What the sign-in page holds
+The legacy self-drawn QR/SMS page and password dialog are hidden unless
+`CODAR_LEGACY_LOGIN=1` is set; their notes follow for rollback. The vendor
+refuses an SMS code without a solved captcha, which is why that tab is a page
+rather than a prompt. A sign-in is kept with the token's own expiry; when it
+runs out the card asks for a sign-in instead of calling the API — open Codar
+once to refresh the token there, then sign in again.
+
+### What the legacy sign-in page holds
 
 The page lives at a loopback URL carrying a 128-bit path token
 (`http://127.0.0.1:<port>/s/<token>`). Treat that link as a password: whoever

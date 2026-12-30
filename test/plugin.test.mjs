@@ -17,6 +17,10 @@ import { testables } from "../lib/internal.mjs"
 import * as mod from "../index.mjs"
 import { CATALOG } from "../lib/catalog.mjs"
 
+// The legacy self-drawn QR/SMS page and password dialog still have their
+// suites; the default UI exposes only the callback browser login.
+process.env.CODAR_LEGACY_LOGIN = "1"
+
 const {
   codeOf,
   tokenOf,
@@ -86,6 +90,7 @@ testables.nativeFetch = null
 // it. Nulled too, so a loader's fetch stays on the host's fetch here — the
 // test that calls one relies on exactly that.
 testables.chatFetch = null
+testables.sidecarRequest = null
 
 // ANTHROPIC_ID is a model id the embedded catalog lists today, named once so
 // that regenerating catalog.mjs (a model the vendor retires, another it adds)
@@ -4389,8 +4394,8 @@ test("the token sign-in reads this machine's Codar login, and takes a pasted one
   assert.equal(tokenMethod.prompts[0].validate(""), null, "an empty field is a choice (read this machine), not an error")
   assert.deepEqual(
     p.auth.methods.map((m) => m.label),
-    ["科搭令牌（留空读本机）", "科搭OAuth登录", "科搭账号密码登录"],
-    "the token entry first, then the one page with the vendor's two ways in, and the password one after the page its IP check hands on to",
+    ["科搭令牌（留空读本机）", "科搭OAuth登录", "科搭网页回调登录", "科搭账号密码登录"],
+    "the token entry first, then the vendor login page, the callback sign-in, and the password one after the page its IP check hands on to",
   )
   assert.deepEqual(
     p.auth.methods.find((m) => m.label === "科搭账号密码登录").prompts.map((q) => q.key),

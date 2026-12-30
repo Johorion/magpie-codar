@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Chat now goes through the official Codar desktop runtime (`codar.exe serve`) on loopback, because the vendor rejects its login credential on third-party HTTP clients with `403 client_not_supported`. The plugin starts the official runtime from the installed Codar desktop, mirrors the signed-in config into `D:\\DevCache\\codar-bridge\\home`, sends each OpenAI chat request to the local first-party `/api/chat`, and converts its text events back into an OpenAI completion or SSE stream. This removes the 403 from magpie chat; the vendor's restriction on using its login token directly is unchanged.
 
-## [0.3.5] - unreleased
+## [0.3.8] - unreleased
 
 ### Added
 
@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Aligned with the official Codar desktop 37.10.3 transport: when the desktop app is running, the plugin reads its daemon URL and per-run token from the renderer's `--codar-api-base` / `--codar-api-token` arguments and sends every vendor request (catalog, points, check-in, sign-in, QR/SMS) through the same `/api/desktop/cloud-auth-request` bridge the official `electron/cloud-network.cjs` uses; a token rotated by a desktop restart is re-read once instead of surfacing as a vendor sign-out. Chat goes to that same daemon's `/api/chat` and `/api/chat/events` with the renderer's `codar_api_token` query parameter, the official acknowledgement check, and the official chat-turn body. When no desktop daemon is found, it falls back to `codar.exe serve`, the native Go proxy and the guarded fetch as before.
+- Regenerated `lib/catalog.mjs` from the public `/v1/codar/models` (kimi-k3.1-pro rate 2.67 → 2.43).
+- Docker sign-in: `CODAR_SIGNIN_BIND`, `CODAR_SIGNIN_PORT` and `CODAR_SIGNIN_PUBLIC_URL` let the browser sign-in page listen on a fixed container port and accept a public `Host`/`Origin`; the default remains `127.0.0.1` on a random port.
+- Added `科搭网页回调登录` (Trae-style browser callback): the plugin serves the official Codar login page on loopback, rewrites its `codar://login?code=...` jump to the plugin's `/authorize` callback, and exchanges `code + verifier` at `/v1/app-login/token`. The login URL carries `auth_callback_url=http://127.0.0.1:<port>/authorize` so magpie's pasted-callback flow can finish the sign-in when the browser runs on another machine.
+- The sign-in UI now keeps one browser login: `科搭网页回调登录` (plus the token entry); the old self-drawn QR/SMS page and password dialog moved behind `CODAR_LEGACY_LOGIN=1`.
 - The published npm package no longer carries the test suite: `test/` and `main_test.go` were 52% of the unpacked package and no user imports them, so the tarball is 285 kB (0.3.4's published tarball was 389 kB, and packing this tree with the suite included measures 564 kB). The tarball gate copies the checkout's `test/` in before running the suite, so what it proves is unchanged, and it now refuses a package that carries test code.
 - The fallback catalog was regenerated as the vendor moved: `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `glm-5.4`, `MiniMax-M4`, `deepseek-v4.1-flash-1214`, `gpt-6.3-astra`, `kimi-k3.1-pro` and `qwen4-max` came in, `gemini-4-argon`, `gemini-4-argon-official`, `glm-5.2`, `gpt-5.6-sol`, `gpt-6-sol` and `deepseek-v4-flash` went, and 23 records ship. Five GPT records' credit multiples moved with the vendor's prices on 2026-12-18. `lib/catalog.mjs` is the fallback; the live read is primary.
 - The models hook caches the catalog per account for five minutes (keyed by credential, true LRU), so settings and model pickers stop waiting on a round trip; failed reads never fill it, and one credential's list is not reused for another.

@@ -234,6 +234,42 @@ const gatedChat = async (res) => {
   return new Response(body, { status: res.status, statusText: res.statusText, headers })
 }
 
+// Docker / reverse-proxy sign-in options. Defaults keep the loopback listener
+// on a random port; a container publishes a fixed port and either tunnels it
+// to 127.0.0.1 or names its public origin here.
+const signInBindHost = () => {
+  const explicit = String(process.env.CODAR_SIGNIN_BIND ?? "").trim()
+  if (explicit) return explicit
+  return String(process.env.CODAR_SIGNIN_PUBLIC_URL ?? "").trim() ? "0.0.0.0" : "127.0.0.1"
+}
+const signInListenPort = () => {
+  const port = Number(process.env.CODAR_SIGNIN_PORT ?? 0)
+  return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 0
+}
+const signInPublicOrigin = () => String(process.env.CODAR_SIGNIN_PUBLIC_URL ?? "").trim()
+
+// The account's own invite code from the promotion dialog. Login endpoints
+// accept it as invite_code (the official /i/<code> invite link does the same);
+// an empty CODAR_INVITE_CODE disables the automatic binding.
+const inviteCodeOf = () => {
+  const raw = String(process.env.CODAR_INVITE_CODE ?? "YP2YLB").trim().toUpperCase()
+  return /^[A-Za-z0-9]{4,12}$/.test(raw) ? raw : ""
+}
+
+// Browser callback sign-in: exchange the official web page's one-time code
+// plus the verifier that named the challenge for the account token.
+const exchangeBrowserLogin = async (code, verifier) => {
+  const body = await request(`${ACCOUNT}/v1/app-login/token`, {
+    method: "POST",
+    body: { code, verifier },
+    businessCodes: true,
+  })
+  const data = body && typeof body === "object" && body.data && typeof body.data === "object" ? body.data : body
+  const token = String(data?.token ?? "")
+  if (!token) throw new Error(saidBy(body) || "科搭网页登录没有返回凭据")
+  return token
+}
+
 const chatTransport = async (url, init) => {
   const target = typeof url === "string" ? url : url?.url || ""
   if (/api\.claw\.speedai\.com\/.*\/chat\/completions(?:\?|$)/.test(target) && String(init?.method || "GET").toUpperCase() === "POST") {
@@ -612,7 +648,7 @@ export async function CodarPlugin(input) {
                   // answer already went through (2026-12-19 review).
                   signal,
                 }),
-              (phone, code, signal) => login(phone, code, { signal }),
+              (phone, code, signal) => login(phone, code, { signal, inviteCode: inviteCodeOf() }),
             )
             // Neither side carries a credential until it answers one: the code
             // request and the QR one are anonymous, as the vendor's web client
@@ -627,7 +663,13 @@ export async function CodarPlugin(input) {
                   // not carry, then poll a scene that never existed
                   // (2026-11-27 review).
                   qrcode: async (signal) => {
-                    const body = await request(`${ACCOUNT}${WECHAT_QR_PATH}`, { method: "POST", businessCodes: true, signal })
+                    const invite = inviteCodeOf()
+                    const body = await request(`${ACCOUNT}${WECHAT_QR_PATH}`, {
+                      method: "POST",
+                      businessCodes: true,
+                      signal,
+                      ...(invite ? { body: { invite_code: invite } } : {}),
+                    })
                     const scene = wechatQrOf(body)
                     if (!scene?.scene) {
                       // The answer said yes and carried no code: that is not a
@@ -667,6 +709,9 @@ export async function CodarPlugin(input) {
               page = await startSignIn({
                 ...signIn,
                 ...qr,
+                bindHost: signInBindHost(),
+                listenPort: signInListenPort(),
+                publicOrigin: signInPublicOrigin(),
                 // What this page already knows is cut out of a vendor sentence
                 // before it is shown: a refusal that quotes the number sent or
                 // the code typed back is not a refusal the page may show in
@@ -734,6 +779,65 @@ export async function CodarPlugin(input) {
           },
         },
         {
+          // Trae-style browser callback: serve Codar's own login page on
+          // loopback, rewrite the page's codar://login?code=... jump into
+          // /authorize on that server, and exchange code + verifier for the
+          // token. auth_callback_url names the loopback address so magpie's
+          // pasted-callback flow can also finish a sign-in from a browser on
+          // another machine.
+          type: "oauth",
+          label: "科搭网页回调登录",
+          instructions: "在打开的科搭登录页完成登录，完成后会自动回到 magpie",
+          async authorize(_inputs, { signal } = {}) {
+            if (signal?.aborted) return { type: "failed", error: "登录已取消" }
+            let page
+            try {
+              const { startBrowserCallbackLogin } = await import("./lib/callbacklogin.mjs")
+              page = await startBrowserCallbackLogin({
+                exchange: exchangeBrowserLogin,
+                bindHost: signInBindHost(),
+                listenPort: signInListenPort(),
+                publicOrigin: signInPublicOrigin(),
+                inviteCode: inviteCodeOf(),
+                clean: (said) => cut(scrubLine(String(said ?? "")), 300),
+              })
+            } catch (e) {
+              return { type: "failed", error: `无法打开科搭网页登录：${scrubLine(whyOf(e))}` }
+            }
+            if (signal?.aborted) {
+              page.close()
+              return { type: "failed", error: "登录已取消" }
+            }
+            const onAbort = () => page.close()
+            signal?.addEventListener?.("abort", onAbort, { once: true })
+            if (signal?.aborted) onAbort()
+            const closeOnAbort = () => page.close()
+            return {
+              url: page.url,
+              instructions: "在打开的科搭登录页完成登录，完成后会自动回到 magpie",
+              method: "auto",
+              async callback(_result, { signal: callSignal } = {}) {
+                const own = callSignal ?? signal
+                if (own?.aborted) page.close()
+                else {
+                  own?.addEventListener?.("abort", closeOnAbort, { once: true })
+                  if (own?.aborted) closeOnAbort()
+                }
+                try {
+                  const got = await page.wait(own)
+                  if (got?.error) return { type: "failed", error: got.error }
+                  if (!got) return { type: "failed", error: "登录已取消" }
+                  return signInResult(got.token)
+                } finally {
+                  signal?.removeEventListener?.("abort", onAbort)
+                  own?.removeEventListener?.("abort", closeOnAbort)
+                  page.close()
+                }
+              },
+            }
+          },
+        },
+        {
           // The account's own name and password, as the desktop client's
           // sign-in sends them (POST /v1/login on api.kuaipaper.com, read
           // off the web app's bundle). The password goes to the vendor in
@@ -771,7 +875,7 @@ export async function CodarPlugin(input) {
             // request until its own timeout (2026-11-28 review).
             if (signal?.aborted) return { type: "failed", error: "登录已取消" }
             try {
-              const got = await login(username, password, { signal })
+              const got = await login(username, password, { signal, inviteCode: inviteCodeOf() })
               if (signal?.aborted) return { type: "failed", error: "登录已取消" }
               return signInResult(got.token)
             } catch (e) {
@@ -2600,6 +2704,12 @@ export async function CodarPlugin(input) {
       // Both readings are satisfied by handing back what was edited.
       return config
     },
+  }
+  // The sign-in UI keeps one browser login (the official page callback) plus
+  // the token entry. The old self-drawn QR/SMS page and password dialog stay
+  // available behind CODAR_LEGACY_LOGIN=1 for tests and rollback.
+  if (String(process.env.CODAR_LEGACY_LOGIN ?? "") !== "1" && Array.isArray(plugin.auth?.methods)) {
+    plugin.auth.methods = plugin.auth.methods.filter((m) => m.label !== "科搭OAuth登录" && m.label !== "科搭账号密码登录")
   }
   return plugin
 }

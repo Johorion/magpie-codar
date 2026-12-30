@@ -23,6 +23,8 @@ const {
 
 testables.nativeFetch = null
 testables.chatFetch = null
+testables.sidecarRequest = null
+process.env.CODAR_LEGACY_LOGIN = "1"
 
 // mkToken is shaped like the vendor's JWT; `sig` is a placeholder, since no
 // signature is checked here — the claims are all these readers look at.
